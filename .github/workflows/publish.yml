@@ -33,19 +33,16 @@ jobs:
       - run: pnpm run typecheck
       - run: pnpm run test
       - run: pnpm run build
-      - name: Set GitHub Packages scope (@flares-llc/kotovec-search)
-        run: |
-          node -e '
-            const fs = require("fs");
-            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
-            pkg.name = "@flares-llc/kotovec-search";
-            pkg.publishConfig = { registry: "https://npm.pkg.github.com" };
-            fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
-          '
       - name: Publish to GitHub Packages
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm publish --registry https://npm.pkg.github.com
+        run: |
+          VER=$(node -p 'require("./package.json").version')
+          if npm view "@flares-llc/kotovec-search@${VER}" --registry https://npm.pkg.github.com >/dev/null 2>&1; then
+            echo "@flares-llc/kotovec-search@${VER} already published on GitHub Packages; skipping."
+          else
+            npm publish --registry https://npm.pkg.github.com
+          fi
 
   publish-npm:
     runs-on: ubuntu-24.04

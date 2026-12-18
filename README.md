@@ -1,4 +1,4 @@
-# @flares/kotovec-search
+# @flares-llc/kotovec-search
 
 LLM-free hybrid KotoVec search SDK combining `0ms` local instant filtering with asynchronous KotoVec API (`/v1/similarity`) refinement for browsers, React apps, and Cloudflare Workers / Node servers.
 
@@ -14,13 +14,13 @@ LLM-free hybrid KotoVec search SDK combining `0ms` local instant filtering with 
 
 ```bash
 # npm (public)
-pnpm add @flares/kotovec-search
+pnpm add @flares-llc/kotovec-search
 
-# GitHub Packages (scoped to @flares-llc)
+# GitHub Packages
 pnpm add @flares-llc/kotovec-search
 
 # Or directly from GitHub release tag
-pnpm add github:flares-llc/kotovec-search#v0.1.0
+pnpm add github:flares-llc/kotovec-search#v0.1.1
 ```
 
 ## Usage
@@ -28,7 +28,7 @@ pnpm add github:flares-llc/kotovec-search#v0.1.0
 ### React Hook (`@flares/kotovec-search` / `@flares/kotovec-search/react`)
 
 ```tsx
-import { useHybridKotovecSearch } from "@flares/kotovec-search";
+import { useHybridKotovecSearch } from "@flares-llc/kotovec-search";
 
 const { results, isRefining } = useHybridKotovecSearch({
   query,
@@ -49,7 +49,7 @@ const { results, isRefining } = useHybridKotovecSearch({
 ### Server / Cloudflare Worker Proxy (`@flares/kotovec-search/server`)
 
 ```ts
-import { handleKotoVecSearchProxy } from "@flares/kotovec-search/server";
+import { handleKotoVecSearchProxy } from "@flares-llc/kotovec-search/server";
 
 const { status, body } = await handleKotoVecSearchProxy(parsedBody, {
   apiKey: env.KOTOVEC_API_KEY,

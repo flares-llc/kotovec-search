@@ -1,6 +1,6 @@
 {
-  "name": "@flares/kotovec-search",
-  "version": "0.1.0",
+  "name": "@flares-llc/kotovec-search",
+  "version": "0.1.1",
   "description": "LLM-free hybrid KotoVec search SDK (0ms local + KotoVec API refinement) for browser, React, and Cloudflare Workers/Node",
   "license": "MIT",
   "type": "module",
