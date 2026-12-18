@@ -109,7 +109,7 @@ export async function handleKotoVecSearchProxy(
         lang,
         targets,
         rerank_mode: 'lightweight',
-        rerank_top_k: Math.min(20, targets.length),
+        rerank_top_k: targets.length,
       }),
       signal: controller.signal,
     });

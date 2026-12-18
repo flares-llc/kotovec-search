@@ -51,7 +51,13 @@ export function selectHybridCandidates(entries, query, getCandidate, maxCandidat
         const boost = typeof candidate.boost === 'number' && Number.isFinite(candidate.boost) ? candidate.boost : 0;
         return { candidate, overlap, boost, index };
     });
-    scored.sort((a, b) => {
+    const byBoost = [...scored].sort((a, b) => {
+        if (a.boost !== b.boost) {
+            return b.boost - a.boost;
+        }
+        return a.index - b.index;
+    });
+    const byOverlap = [...scored].sort((a, b) => {
         const aHasOverlap = a.overlap > 0 ? 1 : 0;
         const bHasOverlap = b.overlap > 0 ? 1 : 0;
         if (aHasOverlap !== bHasOverlap) {
@@ -65,7 +71,34 @@ export function selectHybridCandidates(entries, query, getCandidate, maxCandidat
         }
         return a.index - b.index;
     });
-    return scored.slice(0, maxCandidates).map((item) => item.candidate);
+    // Reserve up to half of slots for overlap hits and half for highest-boost entries
+    // so core services are never crowded out by incidental 1-character overlaps.
+    const overlapQuota = Math.ceil(maxCandidates / 2);
+    const selected = [];
+    const selectedIdx = new Set();
+    for (const item of byOverlap) {
+        if (selected.length >= overlapQuota || item.overlap <= 0)
+            break;
+        selected.push(item.candidate);
+        selectedIdx.add(item.index);
+    }
+    for (const item of byBoost) {
+        if (selected.length >= maxCandidates)
+            break;
+        if (selectedIdx.has(item.index))
+            continue;
+        selected.push(item.candidate);
+        selectedIdx.add(item.index);
+    }
+    for (const item of byOverlap) {
+        if (selected.length >= maxCandidates)
+            break;
+        if (selectedIdx.has(item.index))
+            continue;
+        selected.push(item.candidate);
+        selectedIdx.add(item.index);
+    }
+    return selected;
 }
 /**
  * Merges local search results with KotoVec remote hits.
@@ -73,7 +106,7 @@ export function selectHybridCandidates(entries, query, getCandidate, maxCandidat
  * Keeps `localResults` first, then appends `allEntries` matching `remoteHits`
  * (`score >= minScore`) in descending score order, deduplicated by `getId`.
  */
-export function mergeHybridResults(localResults, allEntries, remoteHits, getId, minScore = 0.20) {
+export function mergeHybridResults(localResults, allEntries, remoteHits, getId, minScore = 0.55) {
     const seenIds = new Set();
     const merged = [];
     for (const entry of localResults) {

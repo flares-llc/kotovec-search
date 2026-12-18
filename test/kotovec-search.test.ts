@@ -70,9 +70,9 @@ describe('mergeHybridResults (P2-4)', () => {
 
     const remoteHits: KotoVecSearchHit[] = [
       { id: '1', score: 0.95 }, // already in localResults -> should not duplicate
-      { id: '4', score: 0.30 }, // below e3 in score, above minScore
+      { id: '4', score: 0.60 }, // below e3 in score, above default minScore 0.55
       { id: '3', score: 0.80 }, // highest remote non-local
-      { id: '2', score: 0.19 }, // below default minScore 0.20 -> excluded
+      { id: '2', score: 0.48 }, // below default minScore 0.55 -> excluded
     ];
 
     const merged = mergeHybridResults([e1], [e1, e2, e3, e4], remoteHits, (e) => e.id);

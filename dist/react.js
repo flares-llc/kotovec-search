@@ -5,7 +5,7 @@ import { fetchKotoVecSearch, mergeHybridResults, selectHybridCandidates, } from 
  * SSG-safe: timers and fetch execute strictly inside useEffect.
  * Preserves original `T` object references from `localResults` / `entries`.
  */
-export function useHybridKotovecSearch({ query, lang, entries, localResults, endpoint, getId, getCandidate, enabled = true, debounceMs = 150, timeoutMs = 8000, minScore = 0.20, }) {
+export function useHybridKotovecSearch({ query, lang, entries, localResults, endpoint, getId, getCandidate, enabled = true, debounceMs = 150, timeoutMs = 8000, minScore = 0.55, }) {
     const [remoteHits, setRemoteHits] = useState([]);
     const [isRefining, setIsRefining] = useState(false);
     const requestSeqRef = useRef(0);

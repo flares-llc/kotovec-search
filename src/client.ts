@@ -78,7 +78,14 @@ export function selectHybridCandidates<T>(
     return { candidate, overlap, boost, index };
   });
 
-  scored.sort((a, b) => {
+  const byBoost = [...scored].sort((a, b) => {
+    if (a.boost !== b.boost) {
+      return b.boost - a.boost;
+    }
+    return a.index - b.index;
+  });
+
+  const byOverlap = [...scored].sort((a, b) => {
     const aHasOverlap = a.overlap > 0 ? 1 : 0;
     const bHasOverlap = b.overlap > 0 ? 1 : 0;
     if (aHasOverlap !== bHasOverlap) {
@@ -93,7 +100,31 @@ export function selectHybridCandidates<T>(
     return a.index - b.index;
   });
 
-  return scored.slice(0, maxCandidates).map((item) => item.candidate);
+  // Reserve up to half of slots for overlap hits and half for highest-boost entries
+  // so core services are never crowded out by incidental 1-character overlaps.
+  const overlapQuota = Math.ceil(maxCandidates / 2);
+  const selected: HybridSearchCandidate[] = [];
+  const selectedIdx = new Set<number>();
+
+  for (const item of byOverlap) {
+    if (selected.length >= overlapQuota || item.overlap <= 0) break;
+    selected.push(item.candidate);
+    selectedIdx.add(item.index);
+  }
+  for (const item of byBoost) {
+    if (selected.length >= maxCandidates) break;
+    if (selectedIdx.has(item.index)) continue;
+    selected.push(item.candidate);
+    selectedIdx.add(item.index);
+  }
+  for (const item of byOverlap) {
+    if (selected.length >= maxCandidates) break;
+    if (selectedIdx.has(item.index)) continue;
+    selected.push(item.candidate);
+    selectedIdx.add(item.index);
+  }
+
+  return selected;
 }
 
 /**
@@ -107,7 +138,7 @@ export function mergeHybridResults<T>(
   allEntries: readonly T[],
   remoteHits: readonly KotoVecSearchHit[],
   getId: (e: T) => string,
-  minScore = 0.20,
+  minScore = 0.55,
 ): T[] {
   const seenIds = new Set<string>();
   const merged: T[] = [];
