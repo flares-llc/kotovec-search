@@ -1,0 +1,182 @@
+function normalizeForOverlap(input) {
+    return input.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+function buildNgrams(normalized) {
+    const compact = normalized.replace(/\s+/g, '');
+    const chars = new Set();
+    const bigrams = new Set();
+    for (let i = 0; i < compact.length; i += 1) {
+        chars.add(compact[i]);
+        if (i + 1 < compact.length) {
+            bigrams.add(compact.slice(i, i + 2));
+        }
+    }
+    return { chars, bigrams };
+}
+function computeOverlapScore(candidate, queryChars, queryBigrams) {
+    if (queryChars.size === 0 && queryBigrams.size === 0) {
+        return 0;
+    }
+    const target = normalizeForOverlap(`${candidate.title} ${candidate.text}`).replace(/\s+/g, '');
+    if (!target) {
+        return 0;
+    }
+    let score = 0;
+    for (const bigram of queryBigrams) {
+        if (target.includes(bigram)) {
+            score += 2;
+        }
+    }
+    for (const ch of queryChars) {
+        if (target.includes(ch)) {
+            score += 1;
+        }
+    }
+    return score;
+}
+/**
+ * Selects up to `maxCandidates` candidates for KotoVec remote search.
+ * Prioritizes entries with character/2-gram overlap with `query` first,
+ * then fills remaining slots sorted by `boost` descending.
+ */
+export function selectHybridCandidates(entries, query, getCandidate, maxCandidates = 64) {
+    if (maxCandidates <= 0 || entries.length === 0) {
+        return [];
+    }
+    const normalizedQuery = normalizeForOverlap(query);
+    const { chars, bigrams } = buildNgrams(normalizedQuery);
+    const scored = entries.map((entry, index) => {
+        const candidate = getCandidate(entry);
+        const overlap = computeOverlapScore(candidate, chars, bigrams);
+        const boost = typeof candidate.boost === 'number' && Number.isFinite(candidate.boost) ? candidate.boost : 0;
+        return { candidate, overlap, boost, index };
+    });
+    scored.sort((a, b) => {
+        const aHasOverlap = a.overlap > 0 ? 1 : 0;
+        const bHasOverlap = b.overlap > 0 ? 1 : 0;
+        if (aHasOverlap !== bHasOverlap) {
+            return bHasOverlap - aHasOverlap;
+        }
+        if (a.overlap !== b.overlap) {
+            return b.overlap - a.overlap;
+        }
+        if (a.boost !== b.boost) {
+            return b.boost - a.boost;
+        }
+        return a.index - b.index;
+    });
+    return scored.slice(0, maxCandidates).map((item) => item.candidate);
+}
+/**
+ * Merges local search results with KotoVec remote hits.
+ * Preserves original `T` object references (no cloning) for WeakMap identity.
+ * Keeps `localResults` first, then appends `allEntries` matching `remoteHits`
+ * (`score >= minScore`) in descending score order, deduplicated by `getId`.
+ */
+export function mergeHybridResults(localResults, allEntries, remoteHits, getId, minScore = 0.20) {
+    const seenIds = new Set();
+    const merged = [];
+    for (const entry of localResults) {
+        const id = getId(entry);
+        if (!seenIds.has(id)) {
+            seenIds.add(id);
+            merged.push(entry);
+        }
+    }
+    if (remoteHits.length === 0 || allEntries.length === 0) {
+        return merged;
+    }
+    const entryById = new Map();
+    for (const entry of allEntries) {
+        const id = getId(entry);
+        if (!entryById.has(id)) {
+            entryById.set(id, entry);
+        }
+    }
+    const sortedHits = remoteHits
+        .filter((hit) => typeof hit.id === 'string' && Number.isFinite(hit.score) && hit.score >= minScore)
+        .slice()
+        .sort((a, b) => b.score - a.score);
+    for (const hit of sortedHits) {
+        if (seenIds.has(hit.id)) {
+            continue;
+        }
+        const entry = entryById.get(hit.id);
+        if (entry !== undefined) {
+            seenIds.add(hit.id);
+            merged.push(entry);
+        }
+    }
+    return merged;
+}
+/**
+ * Calls the KotoVec search proxy endpoint with timeout & fail-safe degradation.
+ * Never throws: returns `{ ok: false, hits: [], degraded: true }` on error or timeout.
+ */
+export async function fetchKotoVecSearch(endpoint, req, options = {}) {
+    const fetchFn = options.fetchImpl ?? globalThis.fetch;
+    if (!endpoint || typeof fetchFn !== 'function') {
+        return { ok: false, hits: [], degraded: true };
+    }
+    if (options.signal?.aborted) {
+        return { ok: false, hits: [], degraded: true };
+    }
+    const timeoutMs = options.timeoutMs ?? 1500;
+    const controller = new AbortController();
+    const onExternalAbort = () => controller.abort();
+    if (options.signal) {
+        options.signal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+    const timer = setTimeout(() => {
+        controller.abort();
+    }, timeoutMs);
+    try {
+        const res = await fetchFn(endpoint, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(req),
+            signal: controller.signal,
+        });
+        if (!res.ok) {
+            return { ok: false, hits: [], degraded: true };
+        }
+        const data = await res.json();
+        if (!data || typeof data !== 'object') {
+            return { ok: false, hits: [], degraded: true };
+        }
+        const record = data;
+        if (record.ok !== true || !Array.isArray(record.hits)) {
+            return { ok: false, hits: [], degraded: true };
+        }
+        const hits = [];
+        for (const rawHit of record.hits) {
+            if (rawHit &&
+                typeof rawHit === 'object' &&
+                typeof rawHit.id === 'string' &&
+                typeof rawHit.score === 'number' &&
+                Number.isFinite(rawHit.score)) {
+                hits.push({
+                    id: rawHit.id,
+                    score: rawHit.score,
+                });
+            }
+        }
+        return {
+            ok: true,
+            hits,
+            ...(typeof record.elapsedMs === 'number' ? { elapsedMs: record.elapsedMs } : {}),
+        };
+    }
+    catch {
+        return { ok: false, hits: [], degraded: true };
+    }
+    finally {
+        clearTimeout(timer);
+        if (options.signal) {
+            options.signal.removeEventListener('abort', onExternalAbort);
+        }
+    }
+}
+//# sourceMappingURL=client.js.map
