@@ -58,7 +58,7 @@ export async function handleKotoVecSearchProxy(rawBody, options = {}) {
         return { status: 200, body: { ok: false, hits: [], degraded: true } };
     }
     const baseUrl = (options.wordsBaseUrl || DEFAULT_WORDS_BASE_URL).replace(/\/+$/, '');
-    const timeoutMs = options.timeoutMs ?? 3000;
+    const timeoutMs = options.timeoutMs ?? 10_000;
     const targets = validCandidates.map((c) => c.text);
     const controller = new AbortController();
     const timer = setTimeout(() => {
@@ -88,7 +88,10 @@ export async function handleKotoVecSearchProxy(rawBody, options = {}) {
         if (!upstream || typeof upstream !== 'object' || Array.isArray(upstream)) {
             return { status: 200, body: { ok: false, hits: [], degraded: true } };
         }
-        const results = upstream.results;
+        const upstreamObj = upstream;
+        const results = Array.isArray(upstreamObj.scores)
+            ? upstreamObj.scores
+            : upstreamObj.results;
         if (!Array.isArray(results)) {
             return { status: 200, body: { ok: false, hits: [], degraded: true } };
         }

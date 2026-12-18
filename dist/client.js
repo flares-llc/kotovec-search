@@ -121,7 +121,7 @@ export async function fetchKotoVecSearch(endpoint, req, options = {}) {
     if (options.signal?.aborted) {
         return { ok: false, hits: [], degraded: true };
     }
-    const timeoutMs = options.timeoutMs ?? 1500;
+    const timeoutMs = options.timeoutMs ?? 8000;
     const controller = new AbortController();
     const onExternalAbort = () => controller.abort();
     if (options.signal) {

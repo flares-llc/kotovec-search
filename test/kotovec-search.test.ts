@@ -166,6 +166,38 @@ describe('handleKotoVecSearchProxy (P2-2)', () => {
     expect(res).toEqual({ status: 200, body: { ok: false, hits: [], degraded: true } });
   });
 
+  it('parses live yamashin-words /v1/similarity scores array format', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      new Response(
+        JSON.stringify({
+          elapsed_ms: 12.3,
+          scores: [
+            { index: 1, score: 0.74, core_score: 0.93, rerank_score: 0.74 },
+            { index: 0, score: 0.45, core_score: 0.91, rerank_score: 0.45 },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    const res = await handleKotoVecSearchProxy(
+      {
+        query: 'kotovce',
+        lang: 'ja',
+        candidates: [
+          { id: 'learning', title: 'Learning', text: '山真学習' },
+          { id: 'kotovec', title: 'KotoVec', text: 'KotoVec' },
+        ],
+      },
+      { apiKey: 'yw_live_test', fetchImpl: fetchMock },
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.ok).toBe(true);
+    expect(res.body.hits).toEqual([
+      { id: 'kotovec', score: 0.74 },
+      { id: 'learning', score: 0.45 },
+    ]);
+  });
+
   it('maps candidates to targets, validates upstream indices, and sorts descending by score', async () => {
     let capturedUrl = '';
     let capturedInit: RequestInit | undefined;

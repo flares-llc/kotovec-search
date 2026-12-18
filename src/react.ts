@@ -40,7 +40,7 @@ export function useHybridKotovecSearch<T>({
   getCandidate,
   enabled = true,
   debounceMs = 150,
-  timeoutMs = 1500,
+  timeoutMs = 8000,
   minScore = 0.20,
 }: UseHybridKotovecSearchOptions<T>): UseHybridKotovecSearchResult<T> {
   const [remoteHits, setRemoteHits] = useState<KotoVecSearchHit[]>([]);
